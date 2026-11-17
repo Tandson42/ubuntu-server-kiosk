@@ -1,0 +1,26 @@
+#!/bin/sh
+set -u
+
+URL="{{ kuma_url }}"
+INTERVAL="{{ kiosk_watch_interval | default(15) }}"
+TIMEOUT="{{ kiosk_watch_timeout | default(5) }}"
+SERVICE="kiosk-browser.service"
+state="unknown"
+
+while true; do
+  if curl -fsSL --max-time "$TIMEOUT" -o /dev/null "$URL" 2>/dev/null; then
+    if [ "$state" = "down" ]; then
+      echo "kiosk-watcher: $URL voltou a responder; reiniciando $SERVICE"
+      if systemctl --user is-active --quiet "$SERVICE"; then
+        systemctl --user restart "$SERVICE"
+      fi
+    fi
+    state="up"
+  else
+    if [ "$state" != "down" ]; then
+      echo "kiosk-watcher: $URL indisponivel"
+    fi
+    state="down"
+  fi
+  sleep "$INTERVAL"
+done

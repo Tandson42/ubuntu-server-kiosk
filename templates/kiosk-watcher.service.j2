@@ -1,0 +1,12 @@
+[Unit]
+Description=Watch kiosk URL and restart browser on recovery
+After=kiosk-browser.service
+
+[Service]
+Type=simple
+ExecStart={{ kiosk_home }}/.local/bin/kiosk-watcher.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -2,8 +2,13 @@
 kiosk_user: kiosk
 kiosk_home: "/home/{{ kiosk_user }}"
 
-# Troque pela Status Page pública do Uptime Kuma.
-kuma_url: "http://IP-DO-KUMA:3001/status/SEU-SLUG"
+# Página exibida no navegador do kiosk.
+kuma_url: "http://10.233.233.66:5173/"
+
+# Watcher leve para reiniciar o navegador se a URL cair e voltar.
+kiosk_watch_enabled: true
+kiosk_watch_interval: 15
+kiosk_watch_timeout: 5
 
 chrome_deb_url: "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb"
 chrome_deb_path: /tmp/google-chrome-stable_current_amd64.deb

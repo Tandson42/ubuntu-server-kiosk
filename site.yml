@@ -19,6 +19,8 @@
         that:
           - kiosk_user | length > 0
           - kuma_url is match('^https?://')
+          - kiosk_watch_interval | default(15) | int > 0
+          - kiosk_watch_timeout | default(5) | int > 0
           - not (kiosk_manage_network | bool) or kiosk_network.interface | length > 0
 
   tasks:
@@ -30,6 +32,7 @@
           - unclutter
           - x11-xserver-utils
           - wget
+          - curl
         state: present
         update_cache: true
         cache_valid_time: 3600
@@ -60,6 +63,7 @@
       loop:
         - "{{ kiosk_home }}/.config/openbox"
         - "{{ kiosk_home }}/.config/systemd/user"
+        - "{{ kiosk_home }}/.local/bin"
 
     - name: Install Openbox autostart
       ansible.builtin.template:
@@ -76,6 +80,27 @@
         owner: "{{ kiosk_user }}"
         group: "{{ kiosk_user }}"
         mode: "0644"
+      notify: Restart kiosk browser if active
+
+    - name: Install kiosk URL watcher script
+      ansible.builtin.template:
+        src: kiosk-watcher.sh.j2
+        dest: "{{ kiosk_home }}/.local/bin/kiosk-watcher.sh"
+        owner: "{{ kiosk_user }}"
+        group: "{{ kiosk_user }}"
+        mode: "0755"
+      when: kiosk_watch_enabled | default(true) | bool
+      notify: Restart kiosk watcher
+
+    - name: Install kiosk URL watcher service
+      ansible.builtin.template:
+        src: kiosk-watcher.service.j2
+        dest: "{{ kiosk_home }}/.config/systemd/user/kiosk-watcher.service"
+        owner: "{{ kiosk_user }}"
+        group: "{{ kiosk_user }}"
+        mode: "0644"
+      when: kiosk_watch_enabled | default(true) | bool
+      notify: Restart kiosk watcher
 
     - name: Install kiosk shell profile
       ansible.builtin.template:
@@ -117,18 +142,50 @@
         cmd: "loginctl enable-linger {{ kiosk_user }}"
       changed_when: false
 
+    - name: Get kiosk user UID
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ kiosk_user }}"
+
     - name: Reload user service manager
       become_user: "{{ kiosk_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[kiosk_user][1] }}"
       ansible.builtin.systemd:
         scope: user
         daemon_reload: true
 
     - name: Enable browser service
       become_user: "{{ kiosk_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[kiosk_user][1] }}"
       ansible.builtin.systemd:
         name: kiosk-browser.service
         scope: user
         enabled: true
+
+    - name: Enable and start kiosk URL watcher
+      become_user: "{{ kiosk_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[kiosk_user][1] }}"
+      ansible.builtin.systemd:
+        name: kiosk-watcher.service
+        scope: user
+        enabled: true
+        state: started
+      when: kiosk_watch_enabled | default(true) | bool
+
+    - name: Disable and stop kiosk URL watcher
+      become_user: "{{ kiosk_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[kiosk_user][1] }}"
+      ansible.builtin.systemd:
+        name: kiosk-watcher.service
+        scope: user
+        enabled: false
+        state: stopped
+      when: not (kiosk_watch_enabled | default(true) | bool)
+      failed_when: false
 
   handlers:
     - name: Reload systemd
@@ -140,3 +197,37 @@
       ansible.builtin.command:
         cmd: netplan apply
       changed_when: true
+
+    - name: Check kiosk browser service state
+      listen: Restart kiosk browser if active
+      become_user: "{{ kiosk_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[kiosk_user][1] }}"
+      ansible.builtin.command:
+        cmd: systemctl --user is-active --quiet kiosk-browser.service
+      register: kiosk_browser_active
+      failed_when: false
+      changed_when: false
+
+    - name: Restart kiosk browser service
+      listen: Restart kiosk browser if active
+      become_user: "{{ kiosk_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[kiosk_user][1] }}"
+      ansible.builtin.systemd:
+        name: kiosk-browser.service
+        scope: user
+        daemon_reload: true
+        state: restarted
+      when: kiosk_browser_active.rc == 0
+
+    - name: Restart kiosk watcher
+      become_user: "{{ kiosk_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[kiosk_user][1] }}"
+      ansible.builtin.systemd:
+        name: kiosk-watcher.service
+        scope: user
+        daemon_reload: true
+        state: restarted
+      when: kiosk_watch_enabled | default(true) | bool
