@@ -53,6 +53,32 @@
         path: "{{ chrome_deb_path }}"
         state: absent
 
+    - name: Create Chrome managed policies directory
+      ansible.builtin.file:
+        path: /etc/opt/chrome/policies/managed
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      when: chrome_disable_translate | default(true) | bool
+
+    - name: Configure Chrome managed policy to disable translate popup
+      ansible.builtin.template:
+        src: chrome-policy.json.j2
+        dest: /etc/opt/chrome/policies/managed/kiosk.json
+        owner: root
+        group: root
+        mode: "0644"
+      when: chrome_disable_translate | default(true) | bool
+      notify: Restart kiosk browser if active
+
+    - name: Remove Chrome translate policy when disabled
+      ansible.builtin.file:
+        path: /etc/opt/chrome/policies/managed/kiosk.json
+        state: absent
+      when: not (chrome_disable_translate | default(true) | bool)
+      notify: Restart kiosk browser if active
+
     - name: Create kiosk configuration directories
       ansible.builtin.file:
         path: "{{ item }}"

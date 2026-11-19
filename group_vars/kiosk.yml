@@ -12,6 +12,8 @@ kiosk_watch_timeout: 5
 
 chrome_deb_url: "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb"
 chrome_deb_path: /tmp/google-chrome-stable_current_amd64.deb
+# Desativa o pop-up de tradução do Google Chrome via política gerenciada.
+chrome_disable_translate: true
 
 # Deixe false para preservar a rede já configurada pela máquina.
 kiosk_manage_network: false
