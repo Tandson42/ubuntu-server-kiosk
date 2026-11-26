@@ -37,6 +37,32 @@
         update_cache: true
         cache_valid_time: 3600
 
+    - name: Install kiosk audio packages
+      ansible.builtin.apt:
+        name:
+          - pipewire
+          - pipewire-pulse
+          - pipewire-alsa
+          - wireplumber
+          - alsa-utils
+        state: present
+      when: kiosk_audio_enabled | default(true) | bool
+      notify: Restart kiosk browser if active
+
+    - name: Add kiosk user to audio group
+      ansible.builtin.user:
+        name: "{{ kiosk_user }}"
+        groups: audio
+        append: true
+      when: kiosk_audio_enabled | default(true) | bool
+
+    - name: Remove manual ALSA config when PipeWire audio is enabled
+      ansible.builtin.file:
+        path: "{{ kiosk_home }}/.asoundrc"
+        state: absent
+      when: kiosk_audio_enabled | default(true) | bool
+      notify: Restart kiosk browser if active
+
     - name: Download Google Chrome package
       ansible.builtin.get_url:
         url: "{{ chrome_deb_url }}"
@@ -180,6 +206,31 @@
       ansible.builtin.systemd:
         scope: user
         daemon_reload: true
+
+    - name: Enable and start PipeWire audio user units
+      become_user: "{{ kiosk_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[kiosk_user][1] }}"
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        scope: user
+        enabled: true
+        state: started
+      loop:
+        - pipewire.socket
+        - pipewire-pulse.socket
+        - wireplumber.service
+      when: kiosk_audio_enabled | default(true) | bool
+
+    - name: Unmute default PipeWire sink and set volume to 100%
+      become_user: "{{ kiosk_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[kiosk_user][1] }}"
+      ansible.builtin.shell: |
+        wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 && wpctl set-volume @DEFAULT_AUDIO_SINK@ 1.0
+      changed_when: false
+      failed_when: false
+      when: kiosk_audio_enabled | default(true) | bool
 
     - name: Enable browser service
       become_user: "{{ kiosk_user }}"

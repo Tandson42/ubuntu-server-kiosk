@@ -15,6 +15,9 @@ ExecStart=/usr/bin/google-chrome \
   --force-dark-mode \
   --disable-pinch \
   --overscroll-history-navigation=0 \
+{% if chrome_autoplay_no_gesture | default(true) | bool %}
+  --autoplay-policy=no-user-gesture-required \
+{% endif %}
   {{ kuma_url }}
 Restart=always
 RestartSec=5
